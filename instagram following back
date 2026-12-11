@@ -61,15 +61,9 @@
     .filter((u) => !followers.has(u))
     .map((u) => ({ username: u, name: following.get(u), link: `https://instagram.com/${u}` }));
 
-  const iDontFollowBack = [...followers.keys()]
-    .filter((u) => !following.has(u))
-    .map((u) => ({ username: u, name: followers.get(u), link: `https://instagram.com/${u}` }));
-
   console.log(`\nFollowers: ${followers.size} | Following: ${following.size}`);
   console.log(`\n=== ${notFollowingBack.length} people you follow who DON'T follow you back ===`);
   console.table(notFollowingBack);
-  console.log(`\n(Bonus) ${iDontFollowBack.length} people who follow you that you don't follow back:`);
-  console.table(iDontFollowBack);
 
   // Handy: available in the console afterwards
   window.notFollowingBack = notFollowingBack;

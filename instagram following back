@@ -1,0 +1,78 @@
+// Instagram: who doesn't follow me back
+// Usage: open instagram.com while logged in -> F12 -> Console -> paste this whole file -> Enter.
+// (If Chrome blocks pasting, type "allow pasting" first and press Enter.)
+
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || "";
+
+  const headers = {
+    "x-ig-app-id": "936619743392459", // Instagram web app id
+    "x-csrftoken": csrf,
+    "x-requested-with": "XMLHttpRequest",
+  };
+
+  async function api(url, tries = 3) {
+    for (let i = 0; i < tries; i++) {
+      const res = await fetch(url, { headers, credentials: "include" });
+      if (res.status === 429) {
+        console.warn("Rate limited by Instagram. Waiting 60s...");
+        await sleep(60000);
+        continue;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return res.json();
+    }
+    throw new Error("Rate limited too many times. Try again in ~30 minutes.");
+  }
+
+  // 1) your own numeric user id, straight from the login cookie (no username needed)
+  const userId = document.cookie.match(/ds_user_id=(\d+)/)?.[1];
+  if (!userId) return console.error("Could not find your user id. Make sure you're logged in on instagram.com.");
+  console.log(`User id: ${userId}. Fetching lists (this can take a while)...`);
+
+  // 2) page through followers / following
+  async function fetchAll(kind) {
+    const out = new Map(); // username -> full name
+    let maxId = "";
+    let page = 0;
+    while (true) {
+      const url =
+        `https://www.instagram.com/api/v1/friendships/${userId}/${kind}/?count=100` +
+        (maxId ? `&max_id=${maxId}` : "");
+      const data = await api(url);
+      for (const u of data.users || []) out.set(u.username, u.full_name || "");
+      page++;
+      console.log(`${kind}: ${out.size} loaded...`);
+      if (!data.next_max_id) break;
+      maxId = data.next_max_id;
+      await sleep(rand(400, 900));                        // short delay between pages
+      if (page % 10 === 0) await sleep(rand(3000, 5000)); // brief break every 10 pages
+    }
+    return out;
+  }
+
+  // fetch both lists at the same time (about twice as fast)
+  const [followers, following] = await Promise.all([fetchAll("followers"), fetchAll("following")]);
+
+  // 3) compare
+  const notFollowingBack = [...following.keys()]
+    .filter((u) => !followers.has(u))
+    .map((u) => ({ username: u, name: following.get(u), link: `https://instagram.com/${u}` }));
+
+  const iDontFollowBack = [...followers.keys()]
+    .filter((u) => !following.has(u))
+    .map((u) => ({ username: u, name: followers.get(u), link: `https://instagram.com/${u}` }));
+
+  console.log(`\nFollowers: ${followers.size} | Following: ${following.size}`);
+  console.log(`\n=== ${notFollowingBack.length} people you follow who DON'T follow you back ===`);
+  console.table(notFollowingBack);
+  console.log(`\n(Bonus) ${iDontFollowBack.length} people who follow you that you don't follow back:`);
+  console.table(iDontFollowBack);
+
+  // Handy: available in the console afterwards
+  window.notFollowingBack = notFollowingBack;
+  window.followersSnapshot = [...followers.keys()]; // save this for the "who unfollowed me" feature later
+  console.log("Saved to window.notFollowingBack and window.followersSnapshot");
+})();
